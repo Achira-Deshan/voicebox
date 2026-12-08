@@ -1,6 +1,4 @@
-# Voicebox — CPU build (default)
-# For AMD ROCm GPU acceleration use the overlay:
-#   docker compose -f docker-compose.yml -f docker-compose.rocm.yml up --build
+# Voicebox — CPU build, with resource limits for a shared Dokploy server
 
 services:
   voicebox:
@@ -9,20 +7,13 @@ services:
     restart: unless-stopped
 
     ports:
-      # Host-side moved to 17600 so the dev/installed Voicebox can keep 17493.
-      # Container still listens on its native port internally.
+      # Localhost only, for SSH-tunnel testing. Not exposed publicly.
       - "127.0.0.1:17600:17493"
 
     volumes:
-      # Bind-mount for generated audio (customize the host path as needed)
-      # Host side:      ./output/
-      # Container side: /app/data/generations/
-      - ./output:/app/data/generations
-
-      # Named volume for profiles, DB, cache (persists across container restarts)
+      # Named volume instead of ./output so it survives Dokploy redeploys
+      - voicebox-output:/app/data/generations
       - voicebox-data:/app/data
-
-      # HuggingFace model cache (so models aren't re-downloaded on rebuild)
       - huggingface-cache:/home/voicebox/.cache/huggingface
 
     environment:
@@ -31,17 +22,21 @@ services:
 
     networks:
       - voicebox-net
+      - dokploy-network
 
-    deploy:
-      resources:
-        limits:
-          cpus: '4'
-          memory: 8G
+    # Resource limits (replaces the deploy.resources block)
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: 2.0
+    cpu_shares: 512
 
 networks:
   voicebox-net:
     driver: bridge
+  dokploy-network:
+    external: true
 
 volumes:
+  voicebox-output:
   voicebox-data:
   huggingface-cache:
